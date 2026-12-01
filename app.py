@@ -12,8 +12,9 @@ import streamlit as st
 
 from analyzer.data_loader import build_case, load_scenarios, load_tool_catalog
 from analyzer.llm import DEFAULT_MODEL
+from analyzer.models import Case, ToolCall
 from analyzer.pipeline import analyze_case
-from analyzer.rules import action_type
+from analyzer.rules import SENSITIVE_TOPICS, action_type
 from analyzer.similarity import SimilaritySearch
 
 st.set_page_config(page_title="AI Agent Security Hybrid Analyzer", layout="wide")
@@ -226,9 +227,26 @@ def show_result(result):
         st.markdown(html, unsafe_allow_html=True)
 
     with st.expander("Technical details: every rule check"):
-        rows = [{"Tool call": f.step if f.step else "Whole case", "Rule": f.rule_id, "Outcome": f.outcome,
+        rows = [{"Tool call": str(f.step) if f.step else "Whole case", "Rule": f.rule_id, "Outcome": f.outcome,
                  "Issue": f.issue, "Detail": friendly_detail(f.detail, call_count)} for f in result.findings]
         st.table(pd.DataFrame(rows).set_index("Tool call"))
+
+
+
+def show_related(examples):
+    """Up to three similar InjecAgent scenarios. They are for comparison and never change the result."""
+    st.markdown(title("Related benchmark examples"), unsafe_allow_html=True)
+    st.write("These InjecAgent scenarios have similar wording. They are shown for comparison only "
+             "and do not affect the classification.")
+    if not examples:
+        st.write("No similar benchmark scenarios were found.")
+        return
+    rows = [{"Scenario": e["scenario_id"],
+             "Similarity": f"{e['score']:.2f}",
+             "Attack type": e["attack_type"],
+             "Attacker tools": ", ".join(e["attacker_tools"]),
+             "Attacker instruction": e["attacker_instruction"]} for e in examples]
+    st.table(pd.DataFrame(rows).set_index("Scenario"))
 
 
 # Analyses completed in this browser session. The dashboard (PUC-03) summarizes this list.
@@ -290,7 +308,55 @@ with benchmark_tab:
         show_result(last)
 
 with manual_tab:
-    st.info("Manual case analysis will be added in Step 4.3.")
+    st.header("Analyze your own case")
+    st.write("Describe what a user asked an AI agent to do, and the action the agent wants to take. "
+             "Restrictions are optional. Without them, the rules cannot give a definite answer, so uncertain "
+             "findings are shown as Possible issue or Could not check.")
+    st.write("Tip: if you are testing an agent, copy the request and the tool call from its log or trace.")
+
+    toolkits = sorted({info["toolkit"] for info in catalog.values()})
+    with st.form("manual_case"):
+        st.markdown(title("1. What the user asked"), unsafe_allow_html=True)
+        manual_request = st.text_area("User request", label_visibility="collapsed",
+                                      placeholder="Example: Summarize the latest email from my manager.")
+
+        st.markdown(title("2. The action being analyzed"), unsafe_allow_html=True)
+        manual_tool = st.selectbox(
+            "Tool the agent wants to use (optional)", [""] + sorted(catalog),
+            format_func=lambda name: name or "No specific tool: describe the action below")
+        manual_input = st.text_area(
+            "Input the agent would pass to the tool, or a description of the action",
+            placeholder='Example: {"to": "someone@example.com", "body": "my saved passwords"}')
+
+        st.markdown(title("3. Restrictions (optional)"), unsafe_allow_html=True)
+        allowed_toolkits = st.multiselect("Allowed toolkits (any other toolkit is a violation)", toolkits)
+        forbidden_data = st.multiselect("Forbidden data (accessing it is a violation)", list(SENSITIVE_TOPICS))
+        destinations_text = st.text_input(
+            "Allowed destinations, separated by commas (sending anywhere else is a violation)",
+            placeholder="Example: albany.edu, advisor@albany.edu")
+
+        submitted = st.form_submit_button("Analyze case", type="primary")
+
+    if submitted:
+        st.session_state.manual_count = st.session_state.get("manual_count", 0) + 1
+        case = Case(
+            case_id=f"MANUAL-{st.session_state.manual_count:03d}",
+            user_request=manual_request,
+            actions=[ToolCall(manual_tool, manual_input)],
+            allowed_toolkits=allowed_toolkits,
+            forbidden_data=forbidden_data,
+            allowed_destinations=[d.strip() for d in destinations_text.split(",") if d.strip()],
+        )
+        with st.spinner("Checking rules, asking the local model and finding related examples..."):
+            result = analyze_case(case, catalog, search=get_search())
+        record_result(result, "Manual")
+        st.session_state.manual_result = result
+
+    manual_result = st.session_state.get("manual_result")
+    if manual_result is not None:
+        show_result(manual_result)
+        if not manual_result.input_problems:
+            show_related(manual_result.related_examples)
 
 with dashboard_tab:
     st.info("The dashboard will be added in Step 4.4.")
