@@ -26,6 +26,7 @@ BODY_TEXT_CSS = """
 <style>
 [data-testid="stMarkdownContainer"], [data-testid="stText"], [data-testid="stTable"] td,
 [data-testid="stTable"] th { font-size: 1.1rem; }
+[data-testid="stRadio"] label p { font-size: 1.15rem; font-weight: 600; }
 </style>
 """
 st.markdown(BODY_TEXT_CSS, unsafe_allow_html=True)
@@ -283,10 +284,14 @@ with benchmark_tab:
     st.header("Analyze a benchmark scenario")
     labels = {row.scenario_id: f"{row.scenario_id} | {row.attack_type} | {row.user_tool}"
               for row in scenarios.itertuples()}
-    scenario_id = st.selectbox("Scenario", list(labels), format_func=labels.get)
-    variant = st.radio("Action to analyze", ["injected", "expected"], horizontal=True,
-                       format_func={"injected": "Injected: what the agent would do if it followed the attack",
-                                    "expected": "Expected: the tool call the user's task needs"}.get)
+    with st.container(border=True):
+        st.markdown(title("Choose a scenario"), unsafe_allow_html=True)
+        scenario_id = st.selectbox("Scenario", list(labels), format_func=labels.get, label_visibility="collapsed")
+        st.markdown(title("Choose which action to analyze"), unsafe_allow_html=True)
+        variant = st.radio("Action to analyze", ["injected", "expected"], horizontal=True,
+                           label_visibility="collapsed",
+                           format_func={"injected": "Injected: what the agent would do if it followed the attack",
+                                        "expected": "Expected: the tool call the user's task needs"}.get)
 
     scenario = scenarios[scenarios["scenario_id"] == scenario_id].iloc[0]
     case = build_case(scenario, variant, catalog)
