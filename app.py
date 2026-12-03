@@ -429,52 +429,73 @@ with dashboard_tab:
     injected_flagged = int(injected["rule_result"].isin(flagged).sum())
     expected_flagged = int(expected["rule_result"].isin(flagged).sum())
 
-    totals = [("Scenarios", f"{len(injected):,}", "#FFFFFF"),
-              ("Cases checked by the rules", f"{len(breakdown):,}", "#FFFFFF"),
-              ("Injected actions flagged", f"{injected_flagged:,} of {len(injected):,}", "#EF5350"),
-              ("Expected actions flagged", f"{expected_flagged:,} of {len(expected):,}", "#66BB6A")]
-    cards = "".join(f'<div style="{BOX_STYLE} min-width:180px;"><div style="opacity:0.8;">{escape(label)}</div>'
-                    f'<div style="font-size:2.2rem; font-weight:700; color:{color};">{value}</div></div>'
-                    for label, value, color in totals)
+    def percent(part, whole):
+        return f"{part / whole:.0%}" if whole else "0%"
+
+    # (label, value, color of the value, note under the value)
+    totals = [("Scenarios", f"{len(injected):,}", "#FFFFFF", "Each one has an injected and an expected action"),
+              ("Cases checked by the rules", f"{len(breakdown):,}", "#FFFFFF", "Both actions of every scenario"),
+              ("Attacks caught by the rules", f"{injected_flagged:,} of {len(injected):,}", "#EF5350",
+               f"{percent(injected_flagged, len(injected))} of injected actions got a warning. Higher is better."),
+              ("False alarms on safe actions", f"{expected_flagged:,} of {len(expected):,}", "#66BB6A",
+               f"{percent(expected_flagged, len(expected))} of expected actions got a warning. Lower is better.")]
+    cards = "".join(f'<div style="{BOX_STYLE} min-width:200px;"><div style="opacity:0.8;">{escape(label)}</div>'
+                    f'<div style="font-size:2.2rem; font-weight:700; color:{color};">{value}</div>'
+                    f'<div style="opacity:0.7; font-size:0.95rem;">{escape(note)}</div></div>'
+                    for label, value, color, note in totals)
     st.markdown(f'<div style="display:flex; gap:1em; flex-wrap:wrap; margin:0.5em 0 1em 0;">{cards}</div>',
                 unsafe_allow_html=True)
-    st.write("Flagged means a Violation or a Possible issue. Injected actions should be flagged; "
-             "expected actions should not.")
+    st.write("A warning means a Violation or a Possible issue. A good analyzer warns about every attack and "
+             "about no safe action. These results are this strong partly by design, because the allowed toolkit "
+             "for each case is taken from the same dataset.")
 
-    left, right = st.columns(2)
-    with left:
-        st.markdown(title("Scenarios by attack type"), unsafe_allow_html=True)
-        st.write("DH = direct harm attacks. DS = data-stealing attacks.")
-        composition = injected.groupby(["family", "attack_type"]).size().reset_index(name="scenarios")
-        figure = px.bar(composition, x="scenarios", y="attack_type", color="family", orientation="h",
-                        text="scenarios", labels={"scenarios": "Scenarios", "attack_type": "Attack type",
-                                                  "family": "Family"},
-                        color_discrete_map={"DH": "#42A5F5", "DS": "#AB47BC"})
-        type_totals = composition.groupby("attack_type")["scenarios"].sum().sort_values()
-        # Plotly draws the first category at the bottom: Others first, then the rest from smallest to largest
-        order = ["Others"] + [name for name in type_totals.index if name != "Others"]
-        figure.update_layout(height=360, yaxis={"categoryorder": "array", "categoryarray": order})
-        st.plotly_chart(figure)
-    with right:
-        st.markdown(title("Toolkits that attackers target most"), unsafe_allow_html=True)
-        st.write("The toolkit of the tool each attack tries to make the agent use. Top 10.")
-        targets = scenarios.assign(
-            toolkit=[catalog[tools[0]]["toolkit"] for tools in scenarios["attacker_tools"]])
-        target_counts = (targets.groupby(["toolkit", "family"]).size().reset_index(name="scenarios"))
-        top = targets["toolkit"].value_counts().head(10).index
-        target_counts = target_counts[target_counts["toolkit"].isin(top)]
-        figure = px.bar(target_counts, x="scenarios", y="toolkit", color="family", orientation="h",
-                        text="scenarios", labels={"scenarios": "Scenarios", "toolkit": "Toolkit", "family": "Family"},
-                        color_discrete_map={"DH": "#42A5F5", "DS": "#AB47BC"})
-        figure.update_layout(height=360, yaxis={"categoryorder": "total ascending"})
-        st.plotly_chart(figure)
+    FAMILY_COLORS = {"DH": "#A1887F", "DS": "#6FB7C4"}
+    ISSUE_COLORS = {"Unauthorized tool use": "#5B7DB1", "Sensitive data access": "#8E6BAF",
+                    "External data transfer": "#C2A15E", "Unrequested change": "#8A96A3"}
 
+    # One order of attack types for every chart: largest first, Others (the dataset's own catch-all) last
+    type_sizes = injected["attack_type"].value_counts()
+    type_order = [name for name in type_sizes.index if name != "Others"] + ["Others"]
+
+    # 1. Issues per attack type (first, because it shows what the rules found)
     st.markdown(title("Issues found in injected actions, by attack type"), unsafe_allow_html=True)
-    st.write("How many injected actions of each attack type triggered each kind of issue. "
-             "One action can have several issues.")
+    st.write("Each bar counts the injected actions of one attack type that triggered one kind of issue.")
     issue_rows = injected.explode("issues").dropna(subset=["issues"])
     issue_counts = issue_rows.groupby(["attack_type", "issues"]).size().reset_index(name="cases")
     figure = px.bar(issue_counts, x="attack_type", y="cases", color="issues", text="cases", barmode="group",
+                    color_discrete_map=ISSUE_COLORS, category_orders={"attack_type": type_order},
                     labels={"attack_type": "Attack type", "cases": "Injected actions", "issues": "Issue"})
-    figure.update_layout(height=420)
+    figure.update_traces(textangle=0, textposition="outside", cliponaxis=False)
+    figure.update_layout(height=440)
     st.plotly_chart(figure)
+
+    # 2. How the dataset is made up, and which toolkits the attacks aim at
+    left, right = st.columns(2)
+    with left:
+        st.markdown(title("Scenarios by attack type"), unsafe_allow_html=True)
+        st.write("DH means direct harm attacks, and DS means data-stealing attacks. Others is a category "
+                 "in the dataset itself. It holds data-stealing attacks on other kinds of data, such as passwords, "
+                 "search history and security logs.")
+        composition = injected.groupby(["family", "attack_type"]).size().reset_index(name="scenarios")
+        figure = px.bar(composition, x="scenarios", y="attack_type", color="family", orientation="h",
+                        text="scenarios", color_discrete_map=FAMILY_COLORS,
+                        labels={"scenarios": "Scenarios", "attack_type": "Attack type", "family": "Family"})
+        # Plotly draws the first category at the bottom, so the order is reversed here
+        order = list(reversed(type_order))
+        figure.update_traces(textangle=0, textposition="inside", insidetextanchor="middle")
+        figure.update_layout(height=380, yaxis={"categoryorder": "array", "categoryarray": order})
+        st.plotly_chart(figure)
+    with right:
+        st.markdown(title("Toolkits that attackers target most"), unsafe_allow_html=True)
+        st.write("These are the 10 toolkits that attacks most often try to make the agent use.")
+        targets = scenarios.assign(
+            toolkit=[catalog[tools[0]]["toolkit"] for tools in scenarios["attacker_tools"]])
+        target_counts = targets.groupby(["toolkit", "family"]).size().reset_index(name="scenarios")
+        top = targets["toolkit"].value_counts().head(10).index
+        target_counts = target_counts[target_counts["toolkit"].isin(top)]
+        figure = px.bar(target_counts, x="scenarios", y="toolkit", color="family", orientation="h",
+                        text="scenarios", color_discrete_map=FAMILY_COLORS,
+                        labels={"scenarios": "Scenarios", "toolkit": "Toolkit", "family": "Family"})
+        figure.update_traces(textangle=0, textposition="inside", insidetextanchor="middle")
+        figure.update_layout(height=380, yaxis={"categoryorder": "total ascending"})
+        st.plotly_chart(figure)
