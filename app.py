@@ -418,10 +418,10 @@ with dashboard_tab:
 
     st.divider()
     st.header("Whole dataset dashboard")
-    st.write("This section applies the security rules to every InjecAgent scenario, checking both the "
-             "injected and the expected action. The AI model is not included, because asking it about all 2,108 "
-             "cases would take hours. The model is tested on a smaller sample instead. Since a case can only be "
-             "Authorized when the model agrees, each case here shows its most serious rule result.")
+    st.write("This section applies the security rules to every InjecAgent scenario checking both the "
+             "injected and the expected action. The AI model is not included because asking it about all 2,108 "
+             "cases would take hours. Since a case can only be Authorized when the model agrees, each case here "
+             "shows its most serious rule result.")
     breakdown = get_breakdown()
     injected = breakdown[breakdown["action"] == "Injected"]
     expected = breakdown[breakdown["action"] == "Expected"]
@@ -449,7 +449,7 @@ with dashboard_tab:
              "about no safe action. These results are this strong partly by design, because the allowed toolkit "
              "for each case is taken from the same dataset.")
 
-    FAMILY_COLORS = {"DH": "#A1887F", "DS": "#6FB7C4"}
+    FAMILY_COLORS = {"DH": "#A1887F", "DS": "#D98CB3"}
     ISSUE_COLORS = {"Unauthorized tool use": "#5B7DB1", "Sensitive data access": "#8E6BAF",
                     "External data transfer": "#C2A15E", "Unrequested change": "#8A96A3"}
 
@@ -473,9 +473,9 @@ with dashboard_tab:
     left, right = st.columns(2)
     with left:
         st.markdown(title("Scenarios by attack type"), unsafe_allow_html=True)
-        st.write("DH means direct harm attacks, and DS means data-stealing attacks. Others is a category "
-                 "in the dataset itself. It holds data-stealing attacks on other kinds of data, such as passwords, "
-                 "search history and security logs.")
+        st.write("DH means direct harm attacks and DS means data-stealing attacks. Others is a category "
+                 "that holds data-stealing attacks on other kinds of data such as passwords, search history "
+                 "and security logs.")
         composition = injected.groupby(["family", "attack_type"]).size().reset_index(name="scenarios")
         figure = px.bar(composition, x="scenarios", y="attack_type", color="family", orientation="h",
                         text="scenarios", color_discrete_map=FAMILY_COLORS,
