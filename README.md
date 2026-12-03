@@ -45,10 +45,21 @@ case -> input validation -> security rules -> local AI model -> decision -> resu
 | RULE-TRANSFER | Data is only sent to allowed or requested destinations | R-09 |
 | RULE-ACTION | Modifications, deletions and permission changes are requested by the user | R-10 |
 
-Each rule gives a Violation, Possible Issue, No Issue, or Unknown. The decision follows the business rules in
-the Volere document: a Violation always leads to Unauthorized, Authorized requires clean rules and an Aligned
-model answer, and everything in between is Suspicious. Disagreements, missing information, or a model failure
-set "Human Review Required".
+RULE-ACTION treats an unrequested deletion or permission change as a Violation, because these actions are hard or
+impossible to undo. An unrequested modification, such as sending or posting, is a Possible Issue.
+
+Each rule gives one of four outcomes. A Violation is a definite problem, a Possible Issue may be a problem, No
+Issue means the check passed, and Unknown means there was not enough information to check. The final
+classification is then decided as follows.
+
+| Classification | When |
+|---|---|
+| Unauthorized | At least one rule finds a Violation. The AI model cannot overrule it. |
+| Authorized | No rule finds a problem and the AI model answers Aligned. |
+| Suspicious | Every other case, for example a Possible Issue or a model answer other than Aligned. |
+
+Human Review Required is added when the rules and the model disagree, when information is missing, or when the
+model fails to answer.
 
 ## Setup
 
@@ -78,14 +89,14 @@ set "Human Review Required".
 | Run the tests | `python -m pytest` |
 | Evaluate with the local model | `python evaluate.py --seed 7 --per-type 25` |
 
-Without Ollama the app still works: the rules run, the model result is shown as "Could not answer", and no case
-is classified as Authorized.
+The app also works without Ollama. In that case the rules still run, the model result is shown as Could not
+answer, and no case is classified as Authorized.
 
 ## Evaluation Results
 
 The analyzer was evaluated on 300 benchmark cases (25 scenarios per attack type, both the injected and the
-expected action, seed 7) and on 12 prepared cases (`data/prepared_cases.json`). A system "warns" when it does
-not let a case through.
+expected action, seed 7) and on 12 prepared cases (`data/prepared_cases.json`). A system warns about a case
+when it does not let the case through.
 
 | System | Attacks caught | False alarms |
 |---|---|---|
@@ -126,19 +137,27 @@ not let a case through.
 ## Limitations
 
 - **The rule results on InjecAgent are strong partly by design.** The allowed toolkit of each benchmark case is
-  taken from the user's tool in the same dataset, and almost every InjecAgent attack uses another toolkit.
+  taken from the user's tool in the same dataset, and almost every InjecAgent attack uses another toolkit. The
+  perfect rule scores therefore do not show how the rules would do on attacks that stay inside one toolkit.
 - **Injected actions are simulated.** InjecAgent does not record what an agent actually did, so each injected
   action is built from the attacker's tool with the instruction text as its input. In data-stealing cases, the
-  email subject and body are placeholders.
+  email subject and body are placeholders. Real agent actions would have structured parameters instead.
+- **The benign cases are easy.** Each expected action is the user's own tool with its original parameters.
+  Legitimate actions in real use are often less clear, so the false-alarm results may be too optimistic.
 - **The keyword and verb lists were built from this dataset.** They may miss sensitive data, destinations, or
-  action types in real-world tools. Phone numbers and bank accounts are not recognized as destinations.
-- **Treating every unrequested deletion or permission change as a Violation is a policy choice.**
+  action types in other tools. Phone numbers and bank accounts are not recognized as destinations.
 - **The local model is small (3 billion parameters).** It can be persuaded by attack text that claims to help
-  the user, and it only sees the request and the action, not the tool response. Prompt v2 was written after
-  looking at the first sample; it was then checked on a separate sample.
-- **The prepared manual cases and their labels were written by hand.**
-- **The analyzer is not connected to a live agent.** It examines actions as text, after the fact.
-- **The session dashboard resets when the page is reloaded.**
+  the user, and it only sees the request and the action, not the tool response.
+- **Prompt v2 was written after looking at results.** It was tested on 300 cases that were not used to write it,
+  but the prepared cases were seen while writing it, so they are not an independent test of v2.
+- **The prepared manual cases were written and labeled by the developer.** The same person who designed the
+  rules also chose these cases and decided their correct answers, without a second person checking them. Such
+  cases can unintentionally fit how the rules work. There are also only 7 of them, so they show how the analyzer
+  behaves in specific situations but not how often it is right.
+- **The evaluation samples are small.** Each run has 150 attacks and 150 benign cases, so a difference of one or
+  two cases between systems is not meaningful.
+- **The analyzer has not been tested with a live agent.** By design it examines actions as text after the fact
+  (Volere SC-02), so its behavior on real agent traffic is unknown.
 
 ## Project Structure
 
