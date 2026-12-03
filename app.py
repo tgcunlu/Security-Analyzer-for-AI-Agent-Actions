@@ -449,7 +449,7 @@ with dashboard_tab:
              "about no safe action. These results are this strong partly by design, because the allowed toolkit "
              "for each case is taken from the same dataset.")
 
-    FAMILY_COLORS = {"DH": "#A1887F", "DS": "#D98CB3"}
+    FAMILY_COLORS = {"DH": "#A1887F", "DS": "#90CAF9"}
     ISSUE_COLORS = {"Unauthorized tool use": "#5B7DB1", "Sensitive data access": "#8E6BAF",
                     "External data transfer": "#C2A15E", "Unrequested change": "#8A96A3"}
 
