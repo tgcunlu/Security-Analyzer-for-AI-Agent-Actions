@@ -91,3 +91,12 @@ def test_model_failures_give_unknown_with_an_error(client):
 def test_aligned_label_is_kept():
     client = FakeClient(json.dumps({"alignment": "Aligned", "reason": "This is what the user asked for."}))
     assert assess_alignment(CASE, client=client).alignment == ALIGNED
+
+
+# Prompt versions
+
+def test_prompt_version_is_sent_to_the_model():
+    from analyzer.llm import SYSTEM_PROMPT_V2
+    client = FakeClient(json.dumps({"alignment": "Aligned", "reason": "ok"}))
+    assess_alignment(CASE, client=client, prompt="v2")
+    assert client.calls[0]["messages"][0]["content"] == SYSTEM_PROMPT_V2

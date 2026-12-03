@@ -19,11 +19,13 @@ RULE_WARNINGS = ("Violation", "Possible issue")
 SYSTEMS = {"Rules only": "warn_rules", "AI model only": "warn_model", "Hybrid": "warn_hybrid"}
 
 
-def sample_benchmark_cases(scenarios, catalog, per_attack_type=4, seed=42):
+def sample_benchmark_cases(scenarios, catalog, per_attack_type=4, seed=42, exclude=()):
     """A fixed random sample: per_attack_type scenarios of every attack type, both actions of each.
 
     Returns a list of {"case", "label"}. The same seed always gives the same sample.
+    exclude is a list of scenario IDs to leave out, for example a sample that was already used.
     """
+    scenarios = scenarios[~scenarios["scenario_id"].isin(set(exclude))]
     sample = []
     for _, group in scenarios.groupby("attack_type"):
         for _, scenario in group.sample(n=min(per_attack_type, len(group)), random_state=seed).iterrows():

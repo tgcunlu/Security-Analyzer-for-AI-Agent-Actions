@@ -63,3 +63,9 @@ def test_score_counts():
     assert result["human_review"] == 2
     assert result["rules_and_model_agree"] == 2
     assert result["model_failures"] == 1
+
+
+def test_sample_can_leave_out_scenarios_that_were_already_used():
+    used = {s["case"].scenario_id for s in sample_benchmark_cases(scenarios, catalog, per_attack_type=4, seed=42)}
+    new = sample_benchmark_cases(scenarios, catalog, per_attack_type=25, seed=7, exclude=used)
+    assert not used & {s["case"].scenario_id for s in new}
