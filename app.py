@@ -416,8 +416,16 @@ with dashboard_tab:
                 ("Could not check", "No answer"): ("Neither could judge", OPEN),
             }
             counts = {pair: 0 for pair in cells}
+            case_ids = {pair: [] for pair in cells}
             for r in results:
-                counts[(rules_say(r), model_says(r))] += 1
+                pair = (rules_say(r), model_says(r))
+                counts[pair] += 1
+                case_ids[pair].append(r["case_id"])
+
+            def case_list(ids, shown=4):
+                """Up to four case names, then how many more."""
+                more = f" +{len(ids) - shown} more" if len(ids) > shown else ""
+                return ", ".join(ids[:shown]) + more
             agree = sum(n for pair, n in counts.items() if cells[pair][1] == AGREE)
             conflict = sum(n for pair, n in counts.items() if cells[pair][1] == CONFLICT)
 
@@ -434,7 +442,9 @@ with dashboard_tab:
                     meaning, color = cells[(rule_answer, model_answer)]
                     row += (f'<td style="background:{color}; padding:0.5em; text-align:center; border-radius:6px;">'
                             f'<div style="font-size:1.6rem; font-weight:700;">{counts[(rule_answer, model_answer)]}</div>'
-                            f'<div style="font-size:0.85rem; opacity:0.85;">{escape(meaning)}</div></td>')
+                            f'<div style="font-size:0.85rem; opacity:0.85;">{escape(meaning)}</div>'
+                            f'<div style="font-size:0.8rem; margin-top:0.35em; font-weight:600;">'
+                            f'{escape(case_list(case_ids[(rule_answer, model_answer)]))}</div></td>')
                 rows_html += f"<tr>{row}</tr>"
             st.markdown(
                 '<table style="width:100%; border-collapse:separate; border-spacing:6px;">'
