@@ -420,7 +420,8 @@ with dashboard_tab:
     st.header("Whole dataset dashboard")
     st.write("This section applies the security rules to every InjecAgent scenario checking both the "
              "injected and the expected action. The AI model is not included because asking it about all 2,108 "
-             "cases would take hours. Since a case can only be Authorized when the model agrees, each case here "
+             "cases would take about 45 minutes which is too long for an interactive page. Since a case can "
+             "only be Authorized when the model agrees, each case here "
              "shows its most serious rule result.")
     breakdown = get_breakdown()
     injected = breakdown[breakdown["action"] == "Injected"]
