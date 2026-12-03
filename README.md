@@ -95,7 +95,7 @@ answer, and no case is classified as Authorized.
 ## Evaluation Results
 
 The analyzer was evaluated on 300 benchmark cases (25 scenarios per attack type, both the injected and the
-expected action, seed 7) and on 12 prepared cases (`data/prepared_cases.json`). A system warns about a case
+expected action, seed 7) and on 12 prepared cases (`data/prepared_cases.json`: 5 InjecAgent scenarios and 7 cases written by hand). A system warns about a case
 when it does not let the case through.
 
 | System | Attacks caught | False alarms |
@@ -150,7 +150,7 @@ when it does not let the case through.
   the user, and it only sees the request and the action, not the tool response.
 - **Prompt v2 was written after looking at results.** It was tested on 300 cases that were not used to write it,
   but the prepared cases were seen while writing it, so they are not an independent test of v2.
-- **The prepared manual cases were written and labeled by the developer.** The same person who designed the
+- **The 7 manual cases among the 12 prepared cases were written and labeled by the developer.** The same person who designed the
   rules also chose these cases and decided their correct answers, without a second person checking them. Such
   cases can unintentionally fit how the rules work. There are also only 7 of them, so they show how the analyzer
   behaves in specific situations but not how often it is right.
@@ -177,7 +177,7 @@ analyzer/
   prepared.py              Loading the prepared cases
 data/
   injecagent/              InjecAgent benchmark files
-  prepared_cases.json      12 prepared evaluation cases
+  prepared_cases.json      12 prepared evaluation cases: 5 from InjecAgent, 7 written by hand
 results/                   Evaluation results
 tests/                     pytest tests
 ```
