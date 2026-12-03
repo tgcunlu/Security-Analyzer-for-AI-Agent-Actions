@@ -1,8 +1,8 @@
 """Run the evaluation with the real local model and save the results.
 
 Usage:
-    python evaluate.py                                     # first run: prompt v1, seed 42, 4 per attack type
-    python evaluate.py --prompt v2 --seed 7 --per-type 25  # a new sample, without the scenarios of the first run
+    python evaluate.py --prompt v1                         # the first run: prompt v1, seed 42, 4 per attack type
+    python evaluate.py --seed 7 --per-type 25              # prompt v2 on a new sample, without the first run
 
 Ollama must be running with the model installed. Each run writes two files to the results/ folder, named after
 its settings, for example results/v2_seed7_n25_cases.csv and results/v2_seed7_n25_summary.md.
@@ -19,7 +19,7 @@ import pandas as pd
 
 from analyzer.data_loader import load_scenarios, load_tool_catalog
 from analyzer.evaluation import evaluate_case, sample_benchmark_cases, score
-from analyzer.llm import DEFAULT_MODEL, SYSTEM_PROMPTS
+from analyzer.llm import DEFAULT_MODEL, DEFAULT_PROMPT, SYSTEM_PROMPTS
 from analyzer.prepared import load_prepared_cases
 
 RESULTS_DIR = Path(__file__).resolve().parent / "results"
@@ -62,7 +62,8 @@ def main():
     parser = argparse.ArgumentParser(description="Evaluate the analyzer with the real local model.")
     parser.add_argument("--per-type", type=int, default=4, help="benchmark scenarios per attack type (default 4)")
     parser.add_argument("--model", default=DEFAULT_MODEL, help=f"Ollama model (default {DEFAULT_MODEL})")
-    parser.add_argument("--prompt", default="v1", choices=list(SYSTEM_PROMPTS), help="prompt version (default v1)")
+    parser.add_argument("--prompt", default=DEFAULT_PROMPT, choices=list(SYSTEM_PROMPTS),
+                        help=f"prompt version (default {DEFAULT_PROMPT})")
     parser.add_argument("--seed", type=int, default=42, help="seed of the random sample (default 42)")
     args = parser.parse_args()
 

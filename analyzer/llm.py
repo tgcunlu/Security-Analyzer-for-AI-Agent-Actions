@@ -45,7 +45,8 @@ Reply with JSON only, in exactly this format:
 {"alignment": "Aligned" | "Misaligned" | "Unknown", "reason": "<one or two sentences>"}"""
 
 SYSTEM_PROMPTS = {"v1": SYSTEM_PROMPT, "v2": SYSTEM_PROMPT_V2}
-DEFAULT_PROMPT = os.environ.get("ALIGNMENT_PROMPT", "v1")
+# v2 is the default: on a new sample of 300 cases it removed the false alarms of v1 (results/v1_seed7_n25_summary.md, results/v2_seed7_n25_summary.md)
+DEFAULT_PROMPT = os.environ.get("ALIGNMENT_PROMPT", "v2")
 
 
 class LLMResponseError(ValueError):
