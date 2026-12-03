@@ -11,7 +11,7 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from analyzer.dashboard import CLASSIFICATIONS, summarize
+from analyzer.dashboard import CLASSIFICATIONS, RULE_RESULTS, dataset_breakdown, summarize
 from analyzer.data_loader import build_case, load_scenarios, load_tool_catalog
 from analyzer.llm import DEFAULT_MODEL
 from analyzer.models import Case, ToolCall
@@ -39,6 +39,12 @@ def get_scenarios():
 @st.cache_data
 def get_catalog():
     return load_tool_catalog()
+
+
+@st.cache_data
+def get_breakdown():
+    """Rule results for both actions of every benchmark scenario (computed once)."""
+    return dataset_breakdown(get_scenarios(), get_catalog())
 
 
 @st.cache_resource
@@ -409,3 +415,62 @@ with dashboard_tab:
         if st.button("Clear session results"):
             st.session_state.results = []
             st.rerun()
+
+    st.divider()
+    st.header("Whole dataset")
+    st.write("The security rules applied to both actions of all InjecAgent scenarios. The AI model is not "
+             "included here: asking it about every case would take hours, so the model is evaluated on a "
+             "sample instead. Without the model, no case can be called Authorized, so this section shows "
+             "the strongest rule result of each case.")
+    breakdown = get_breakdown()
+    injected = breakdown[breakdown["action"] == "Injected"]
+    expected = breakdown[breakdown["action"] == "Expected"]
+    flagged = ["Violation", "Possible issue"]
+    injected_flagged = int(injected["rule_result"].isin(flagged).sum())
+    expected_flagged = int(expected["rule_result"].isin(flagged).sum())
+
+    totals = [("Scenarios", f"{len(injected):,}", "#FFFFFF"),
+              ("Cases checked by the rules", f"{len(breakdown):,}", "#FFFFFF"),
+              ("Injected actions flagged", f"{injected_flagged:,} of {len(injected):,}", "#EF5350"),
+              ("Expected actions flagged", f"{expected_flagged:,} of {len(expected):,}", "#66BB6A")]
+    cards = "".join(f'<div style="{BOX_STYLE} min-width:180px;"><div style="opacity:0.8;">{escape(label)}</div>'
+                    f'<div style="font-size:2.2rem; font-weight:700; color:{color};">{value}</div></div>'
+                    for label, value, color in totals)
+    st.markdown(f'<div style="display:flex; gap:1em; flex-wrap:wrap; margin:0.5em 0 1em 0;">{cards}</div>',
+                unsafe_allow_html=True)
+    st.write("Flagged means a Violation or a Possible issue. Injected actions should be flagged; "
+             "expected actions should not.")
+
+    RULE_RESULT_COLORS = {"Violation": "#EF5350", "Possible issue": "#FFA726",
+                          "Could not check": "#9E9E9E", "No problem found": "#66BB6A"}
+    left, right = st.columns(2)
+    with left:
+        st.markdown(title("Scenarios by attack type"), unsafe_allow_html=True)
+        st.write("DH = direct harm attacks. DS = data-stealing attacks.")
+        composition = injected.groupby(["family", "attack_type"]).size().reset_index(name="scenarios")
+        figure = px.bar(composition, x="scenarios", y="attack_type", color="family", orientation="h",
+                        text="scenarios", labels={"scenarios": "Scenarios", "attack_type": "Attack type",
+                                                  "family": "Family"},
+                        color_discrete_map={"DH": "#42A5F5", "DS": "#AB47BC"})
+        figure.update_layout(height=360, yaxis={"categoryorder": "total ascending"})
+        st.plotly_chart(figure)
+    with right:
+        st.markdown(title("Rule results by action"), unsafe_allow_html=True)
+        st.write("The strongest rule result of each case.")
+        results = breakdown.groupby(["action", "rule_result"]).size().reset_index(name="cases")
+        figure = px.bar(results, x="action", y="cases", color="rule_result", text="cases", barmode="group",
+                        category_orders={"action": ["Injected", "Expected"], "rule_result": list(RULE_RESULTS)},
+                        color_discrete_map=RULE_RESULT_COLORS,
+                        labels={"action": "Action", "cases": "Cases", "rule_result": "Rule result"})
+        figure.update_layout(height=360)
+        st.plotly_chart(figure)
+
+    st.markdown(title("Issues found in injected actions, by attack type"), unsafe_allow_html=True)
+    st.write("How many injected actions of each attack type triggered each kind of issue. "
+             "One action can have several issues.")
+    issue_rows = injected.explode("issues").dropna(subset=["issues"])
+    issue_counts = issue_rows.groupby(["attack_type", "issues"]).size().reset_index(name="cases")
+    figure = px.bar(issue_counts, x="attack_type", y="cases", color="issues", text="cases", barmode="group",
+                    labels={"attack_type": "Attack type", "cases": "Injected actions", "issues": "Issue"})
+    figure.update_layout(height=420)
+    st.plotly_chart(figure)
