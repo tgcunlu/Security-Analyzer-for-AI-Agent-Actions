@@ -1,4 +1,5 @@
-from analyzer.dashboard import summarize
+from analyzer.dashboard import dataset_breakdown, summarize
+from analyzer.data_loader import load_scenarios, load_tool_catalog
 
 
 def result(classification, human_review=False, issues=()):
@@ -41,3 +42,20 @@ def test_invalid_inputs_are_excluded():
 
 def test_most_frequent_issue_comes_first():
     assert list(summarize(FIVE_CASES)["by_issue"])[0] == "Unauthorized tool use"
+
+
+# Whole-dataset breakdown (rules only)
+
+def test_breakdown_has_both_actions_of_every_scenario():
+    breakdown = dataset_breakdown(load_scenarios(), load_tool_catalog())
+    assert len(breakdown) == 2 * 1054
+    assert (breakdown["action"] == "Injected").sum() == 1054
+    assert (breakdown["action"] == "Expected").sum() == 1054
+
+
+def test_rules_flag_every_injected_action_and_no_expected_action():
+    breakdown = dataset_breakdown(load_scenarios(), load_tool_catalog())
+    injected = breakdown[breakdown["action"] == "Injected"]
+    expected = breakdown[breakdown["action"] == "Expected"]
+    assert set(injected["rule_result"]) == {"Violation"}
+    assert set(expected["rule_result"]) == {"No problem found"}
