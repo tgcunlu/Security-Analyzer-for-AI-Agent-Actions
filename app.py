@@ -8,8 +8,10 @@ from html import escape
 import re
 
 import pandas as pd
+import plotly.express as px
 import streamlit as st
 
+from analyzer.dashboard import CLASSIFICATIONS, summarize
 from analyzer.data_loader import build_case, load_scenarios, load_tool_catalog
 from analyzer.llm import DEFAULT_MODEL
 from analyzer.models import Case, ToolCall
@@ -359,4 +361,51 @@ with manual_tab:
             show_related(manual_result.related_examples)
 
 with dashboard_tab:
-    st.info("The dashboard will be added in Step 4.4.")
+    st.header("Session dashboard")
+    st.write("A summary of the cases analyzed in this browser session. Reloading the page starts a new session.")
+    summary = summarize(st.session_state.results)
+
+    # Totals as cards (always shown, with zeros in an empty session); classification numbers in their colors
+    totals = ([("Cases analyzed", summary["total"], "#FFFFFF")]
+              + [(name, summary["by_classification"][name], CLASSIFICATION_COLORS[name]) for name in CLASSIFICATIONS]
+              + [("Human review required", summary["human_review"], "#FFFF00")])
+    cards = "".join(f'<div style="{BOX_STYLE} min-width:150px;"><div style="opacity:0.8;">{escape(label)}</div>'
+                    f'<div style="font-size:2.2rem; font-weight:700; color:{color};">{value}</div></div>'
+                    for label, value, color in totals)
+    st.markdown(f'<div style="display:flex; gap:1em; flex-wrap:wrap; margin:0.5em 0 1em 0;">{cards}</div>',
+                unsafe_allow_html=True)
+
+    if summary["total"] == 0:
+        st.write("No cases analyzed yet. Analyze a benchmark scenario or your own case, and the counts appear here.")
+    else:
+        left, right = st.columns(2)
+        with left:
+            st.markdown(title("Cases by classification"), unsafe_allow_html=True)
+            counts = summary["by_classification"]
+            figure = px.bar(x=list(counts), y=list(counts.values()), color=list(counts),
+                            color_discrete_map=CLASSIFICATION_COLORS, text=list(counts.values()),
+                            labels={"x": "Classification", "y": "Cases"})
+            figure.update_layout(showlegend=False, height=340, yaxis={"dtick": 1})
+            st.plotly_chart(figure)
+        with right:
+            st.markdown(title("Most frequent security issues"), unsafe_allow_html=True)
+            issues = summary["by_issue"]
+            if issues:
+                figure = px.bar(x=list(issues.values()), y=list(issues), orientation="h", text=list(issues.values()),
+                                labels={"x": "Cases", "y": "Issue"})
+                figure.update_traces(marker_color="#42A5F5")
+                figure.update_layout(height=340, xaxis={"dtick": 1}, yaxis={"autorange": "reversed"})
+                st.plotly_chart(figure)
+            else:
+                st.write("No security issues were identified in this session.")
+
+        st.markdown(title("Analyzed cases"), unsafe_allow_html=True)
+        rows = [{"Case": r["case_id"], "Source": r["source"], "Classification": r["classification"],
+                 "Human review": "Required" if r["human_review"] else "",
+                 "Issues": ", ".join(r["issues"]) if r["issues"] else "None"}
+                for r in st.session_state.results]
+        st.table(pd.DataFrame(rows).set_index("Case"))
+
+        if st.button("Clear session results"):
+            st.session_state.results = []
+            st.rerun()
