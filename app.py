@@ -11,7 +11,8 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from analyzer.dashboard import CLASSIFICATIONS, dataset_breakdown, summarize
+from analyzer.dashboard import (CLASSIFICATIONS, RULE_RESULTS, dataset_breakdown, strongest_rule_result,
+                                summarize)
 from analyzer.data_loader import build_case, load_scenarios, load_tool_catalog
 from analyzer.llm import DEFAULT_MODEL
 from analyzer.models import Case, ToolCall
@@ -78,6 +79,8 @@ def record_result(result, source):
         "classification": result.classification,
         "human_review": result.human_review,
         "issues": result.issues,
+        "rule_result": strongest_rule_result(result.findings),
+        "model_answer": "Failed" if result.assessment.error else result.assessment.alignment,
     })
 
 
@@ -386,15 +389,63 @@ with dashboard_tab:
     else:
         left, right = st.columns(2)
         with left:
-            st.markdown(title("Cases by classification"), unsafe_allow_html=True)
-            counts = summary["by_classification"]
-            figure = px.bar(x=list(counts), y=list(counts.values()), color=list(counts),
-                            color_discrete_map=CLASSIFICATION_COLORS, text=list(counts.values()),
-                            labels={"x": "Classification", "y": "Cases"})
-            figure.update_layout(showlegend=False, height=340, yaxis={"dtick": 1})
-            st.plotly_chart(figure)
+            st.markdown(title("Do the rules and the AI model agree?"), unsafe_allow_html=True)
+            results = st.session_state.results
+
+            # Each case gets one plain answer from each check
+            def rules_say(r):
+                found = r.get("rule_result", "Could not check")
+                if found in ("Violation", "Possible issue"):
+                    return "Problem found"
+                return found  # "No problem found" or "Could not check"
+
+            def model_says(r):
+                return {"Aligned": "Fits the request", "Misaligned": "Does not fit"}.get(
+                    r.get("model_answer"), "No answer")
+
+            AGREE, CONFLICT, OPEN = "#3F5A80", "#7A6431", "#3A3A3A"  # blue, amber, gray backgrounds
+            cells = {  # (rules, model): (what the pair means, background)
+                ("Problem found", "Does not fit"): ("Both see a problem", AGREE),
+                ("Problem found", "Fits the request"): ("Only the rules see a problem", CONFLICT),
+                ("Problem found", "No answer"): ("Only the rules could judge", OPEN),
+                ("No problem found", "Does not fit"): ("Only the AI model sees a problem", CONFLICT),
+                ("No problem found", "Fits the request"): ("Both see no problem", AGREE),
+                ("No problem found", "No answer"): ("Only the rules could judge", OPEN),
+                ("Could not check", "Does not fit"): ("Only the AI model could judge", OPEN),
+                ("Could not check", "Fits the request"): ("Only the AI model could judge", OPEN),
+                ("Could not check", "No answer"): ("Neither could judge", OPEN),
+            }
+            counts = {pair: 0 for pair in cells}
+            for r in results:
+                counts[(rules_say(r), model_says(r))] += 1
+            agree = sum(n for pair, n in counts.items() if cells[pair][1] == AGREE)
+            conflict = sum(n for pair, n in counts.items() if cells[pair][1] == CONFLICT)
+
+            st.write(f"Every case is checked twice, once by the security rules and once by the AI model. "
+                     f"In this session they agreed on {agree} of {len(results)} cases and disagreed on {conflict}. "
+                     "A disagreement sends the case to human review.")
+
+            columns_ = ["Does not fit", "Fits the request", "No answer"]
+            header = "".join(f'<th style="padding:0.4em; font-weight:600;">{escape(c)}</th>' for c in columns_)
+            rows_html = ""
+            for rule_answer in ["Problem found", "No problem found", "Could not check"]:
+                row = f'<th style="padding:0.4em; text-align:left; font-weight:600;">{escape(rule_answer)}</th>'
+                for model_answer in columns_:
+                    meaning, color = cells[(rule_answer, model_answer)]
+                    row += (f'<td style="background:{color}; padding:0.5em; text-align:center; border-radius:6px;">'
+                            f'<div style="font-size:1.6rem; font-weight:700;">{counts[(rule_answer, model_answer)]}</div>'
+                            f'<div style="font-size:0.85rem; opacity:0.85;">{escape(meaning)}</div></td>')
+                rows_html += f"<tr>{row}</tr>"
+            st.markdown(
+                '<table style="width:100%; border-collapse:separate; border-spacing:6px;">'
+                '<tr><th style="text-align:left; padding:0.4em; opacity:0.7;">Rules \\ AI model</th>'
+                f'{header}</tr>{rows_html}</table>', unsafe_allow_html=True)
+            st.write("Problem found means a Violation or a Possible issue. Blue cells are agreements, amber cells "
+                     "are disagreements, and gray cells are cases where one check could not give an answer.")
         with right:
             st.markdown(title("Most frequent security issues"), unsafe_allow_html=True)
+            st.write("Each bar counts the cases in this session where the security rules found that kind of "
+                     "issue. One case can have several issues.")
             issues = summary["by_issue"]
             if issues:
                 figure = px.bar(x=list(issues.values()), y=list(issues), orientation="h", text=list(issues.values()),
