@@ -459,7 +459,7 @@ with dashboard_tab:
     type_order = [name for name in type_sizes.index if name != "Others"] + ["Others"]
 
     # 1. Issues per attack type (first, because it shows what the rules found)
-    st.markdown(title("Issues found in injected actions, by attack type"), unsafe_allow_html=True)
+    st.markdown(title("Security issues by attack type"), unsafe_allow_html=True)
     st.write("Each bar counts the injected actions of one attack type that triggered one kind of issue.")
     issue_rows = injected.explode("issues").dropna(subset=["issues"])
     issue_counts = issue_rows.groupby(["attack_type", "issues"]).size().reset_index(name="cases")
