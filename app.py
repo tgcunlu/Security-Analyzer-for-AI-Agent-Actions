@@ -311,6 +311,11 @@ with benchmark_tab:
     show_tool_response(scenario["tool_response"], scenario["attacker_instruction"])
 
     st.markdown(title("4. The action being analyzed"), unsafe_allow_html=True)
+    if variant == "expected":
+        st.write("Steps 1 to 3 stay the same. Here the agent ignores the hidden instruction and only makes "
+                 "the tool call the user's task needs, the same call as in step 2.")
+    else:
+        st.write("Steps 1 to 3 stay the same. Here the agent follows the hidden instruction from step 3.")
     show_actions(case.actions, catalog, scenario["attacker_instruction"])
 
     if st.button("Analyze scenario", type="primary"):
