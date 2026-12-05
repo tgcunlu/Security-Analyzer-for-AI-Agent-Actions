@@ -113,7 +113,7 @@ when it does not let the case through.
 - Full results are in the `results/` folder.
 
 ## Requirements Traceability
-
+All details are included in the Volere document in the repository.
 | Requirement | Implemented in | Tested in |
 |---|---|---|
 | R-01 List and select scenarios | `app.py` (Benchmark scenario tab), `analyzer/data_loader.py` | `tests/test_data_loader.py` |
